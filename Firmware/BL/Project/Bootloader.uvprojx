@@ -399,6 +399,11 @@
               <FileType>1</FileType>
               <FilePath>..\User\usb_descriptors.c</FilePath>
             </File>
+            <File>
+              <FileName>msc_fat.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\msc_fat.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

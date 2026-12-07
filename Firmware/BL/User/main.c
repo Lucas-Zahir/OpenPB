@@ -22,7 +22,7 @@
  * THE SOFTWARE.
  *
  */
-
+#include "msc_fat.h"
 #include "board_api.h"
 #include "tusb.h"
 
@@ -48,18 +48,23 @@ void led_blinking_task(void);
 
 /*------------- MAIN -------------*/
 int main(void) {
-  board_init();
+	
+	board_init();
 
-  // init device stack on configured roothub port
-  tusb_rhport_init_t dev_init = {.role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_HIGH};
-  tusb_init(BOARD_TUD_RHPORT, &dev_init);
+	fat_init();
+	
+	ldrom_init();
 
-  board_init_after_tusb();
+	// init device stack on configured roothub port
+	tusb_rhport_init_t dev_init = {.role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_HIGH};
+	tusb_init(BOARD_TUD_RHPORT, &dev_init);
 
-  while (1) {
-    tud_task(); // tinyusb device task
-    led_blinking_task();
-  }
+	board_init_after_tusb();
+
+	while (1) {
+		tud_task(); // tinyusb device task
+		led_blinking_task();
+	}
 }
 
 //--------------------------------------------------------------------+
