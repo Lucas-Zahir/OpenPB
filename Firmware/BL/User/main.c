@@ -52,8 +52,6 @@ int main(void) {
 	board_init();
 
 	fat_init();
-	
-	ldrom_init();
 
 	// init device stack on configured roothub port
 	tusb_rhport_init_t dev_init = {.role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_HIGH};

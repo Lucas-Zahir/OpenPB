@@ -9,6 +9,7 @@ const
 #endif
 uint8_t msc_disk[LDROM_BLOCK_NUM][LDROM_BLOCK_SIZE] = {0};
 
+//FAT的引导区参数
 FAT_BootSector_t fat_bootsector = {
 	{0xEB,0x3C,0x90},										//跳转指令
 	"MSDOS5.0",												//OEM名称
@@ -32,6 +33,7 @@ FAT_BootSector_t fat_bootsector = {
 	"FAT12   "												//文件系统类型
 };
 
+//卷标条目
 FAT_BaseEntry_t fat_volumelabel = {
 	"OpenPB MSC ",
 	0x08,
@@ -45,6 +47,41 @@ FAT_BaseEntry_t fat_volumelabel = {
 	{0x00,0x00},
 	{0x00,0x00},
 	{0x00,0x00,0x00,0x00}
+};
+
+/* 零字节的System Volume Information文件 */
+static const FAT_BaseEntry_t fat_system_volume_file = {
+    .Name = {
+        'S', 'Y', 'S', 'T', 'E', 'M', '~', '1',
+        ' ', ' ', ' '
+    },
+    .Attribute      = 0x07,
+    .Reserved       = 0x00,
+    .CreationMS     = 0x00,
+    .CreationTime   = {0x00, 0x00},
+    .CreationDate   = {0x00, 0x00},
+    .LastAccessDate = {0x00, 0x00},
+    .FirstClusterHI = {0x00, 0x00},
+    .LastWriteTime  = {0x00, 0x00},
+    .LastWriteDate  = {0x00, 0x00},
+    .FirstClusterLO = {0x00, 0x00},
+    .Size           = {0x00, 0x00, 0x00, 0x00}
+};
+
+//"Information" + UTF-16 结束符
+static const uint8_t fat_system_volume_lfn2[32] = {
+    0x42, 0x20, 0x00, 0x49, 0x00, 0x6E, 0x00, 0x66,
+    0x00, 0x6F, 0x00, 0x0F, 0x00, 0x72, 0x72, 0x00,
+    0x6D, 0x00, 0x61, 0x00, 0x74, 0x00, 0x69, 0x00,
+    0x6F, 0x00, 0x00, 0x00, 0x6E, 0x00, 0x00, 0x00
+};
+
+//"System Volume"
+static const uint8_t fat_system_volume_lfn1[32] = {
+    0x01, 0x53, 0x00, 0x79, 0x00, 0x73, 0x00, 0x74,
+    0x00, 0x65, 0x00, 0x0F, 0x00, 0x72, 0x6D, 0x00,
+    0x20, 0x00, 0x56, 0x00, 0x6F, 0x00, 0x6C, 0x00,
+    0x75, 0x00, 0x00, 0x00, 0x6D, 0x00, 0x65, 0x00
 };
 
 #ifdef ADD_DEFAULT_FILE
@@ -64,7 +101,7 @@ FAT_BaseEntry_t fat_defaultfile = {
 };
 #endif
 
-void fat_init(void)
+void fat_info_init(void)
 {
 	//初始化引导区参数
 	memcpy(msc_disk,&fat_bootsector,sizeof(fat_bootsector));
@@ -81,10 +118,19 @@ void fat_init(void)
 	memcpy(&msc_disk[DISK_SECTOR_NUM+1][0],\
 			&fat_volumelabel,sizeof(fat_volumelabel));
 
+	//手动生成一个System Volume Information，
+	//阻止系统生成System Volume Information
+	memcpy(&msc_disk[DISK_SECTOR_NUM+1][32],fat_system_volume_lfn2,
+			sizeof(fat_system_volume_lfn2));
+	memcpy(&msc_disk[DISK_SECTOR_NUM+1][64],fat_system_volume_lfn1,
+			sizeof(fat_system_volume_lfn1));
+	memcpy(&msc_disk[DISK_SECTOR_NUM+1][96],&fat_system_volume_file,
+			sizeof(fat_system_volume_file));
+	
 #ifdef ADD_DEFAULT_FILE
 
 	//添加默认文件
-	memcpy(&msc_disk[DISK_SECTOR_NUM+1][sizeof(fat_volumelabel)],\
+	memcpy(&msc_disk[DISK_SECTOR_NUM+1][128],\
 			&fat_defaultfile,sizeof(fat_defaultfile));
 	
 	//修改对应的FAT表
@@ -100,28 +146,30 @@ void fat_init(void)
 
 }
 
-void ldrom_init(void)
+void fat_init(void)
 {
 	uint32_t i;
-	volatile uint8_t init_flag = 0;
+	volatile uint8_t init_flag = 1;
 	
-	/* 校验LDROM中的FAT信息是否正确，以判断是否被擦除 */
-	for(i=0;i<DISK_BLOCK_SIZE;i++){
-		if(*((uint8_t *)FMC_LDROM_BASE+i) != msc_disk[0][i]){
-			init_flag = 1;
-		}
-	}
+	
+	init_flag = memcmp((uint8_t *)FMC_LDROM_BASE,&fat_bootsector,sizeof(fat_bootsector));
 	
 	/* 说明LDROM中的FAT信息不对，需要擦除并修改 */
 	if(init_flag != 0){
+		
+		fat_info_init();
+		
 		SYS_UnlockReg();
 		FMC_Open();
 		
 		FMC_ENABLE_LD_UPDATE();
 		FMC_Erase(FMC_LDROM_BASE);
-		FMC_Erase(FMC_LDROM_BASE+FMC_FLASH_PAGE_SIZE);
 		
-		for(i=0;i<((FMC_LDROM_END-FMC_LDROM_BASE)/4);i++){
+		if((LDROM_BLOCK_NUM*LDROM_BLOCK_SIZE)>FMC_FLASH_PAGE_SIZE){
+			FMC_Erase(FMC_LDROM_BASE+FMC_FLASH_PAGE_SIZE);
+		}
+		
+		for(i=0;i<((LDROM_BLOCK_NUM*LDROM_BLOCK_SIZE)/4);i++){
 			FMC_Write((FMC_LDROM_BASE+(4*i)),*(((uint32_t *)msc_disk)+i));
 		}
 		
