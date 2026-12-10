@@ -20,7 +20,7 @@ FAT_BootSector_t fat_bootsector = {
 	{0x10,0x00},											//根目录下最大存放16个文件
 	{(DISK_BLOCK_NUM&0xFF),((DISK_BLOCK_NUM>>8)&0xFF),},	//总扇区数为512
 	0xF8,													//介质描述符
-	{(DISK_SECTOR_NUM&0xFF),((DISK_SECTOR_NUM>>8)&0xFF)},	//一个FAT表占用3个扇区，256KB一个放不下
+	{(FAT_TABLE_SIZE&0xFF),((FAT_TABLE_SIZE>>8)&0xFF)},		//一个FAT表占用3个扇区，256KB一个放不下
 	{0x01,0x00},											//每磁道1个扇区数
 	{0x01,0x00},											//磁头数
 	{0x00,0x00,0x00,0x00},									//隐藏扇区数
@@ -115,22 +115,22 @@ void fat_info_init(void)
 	msc_disk[1][1] = 0x0F;
 	
 	//初始化根目录
-	memcpy(&msc_disk[DISK_SECTOR_NUM+1][0],\
+	memcpy(&msc_disk[FAT_TABLE_SIZE+1][0],\
 			&fat_volumelabel,sizeof(fat_volumelabel));
 
 	//手动生成一个System Volume Information，
 	//阻止系统生成System Volume Information
-	memcpy(&msc_disk[DISK_SECTOR_NUM+1][32],fat_system_volume_lfn2,
+	memcpy(&msc_disk[FAT_TABLE_SIZE+1][32],fat_system_volume_lfn2,
 			sizeof(fat_system_volume_lfn2));
-	memcpy(&msc_disk[DISK_SECTOR_NUM+1][64],fat_system_volume_lfn1,
+	memcpy(&msc_disk[FAT_TABLE_SIZE+1][64],fat_system_volume_lfn1,
 			sizeof(fat_system_volume_lfn1));
-	memcpy(&msc_disk[DISK_SECTOR_NUM+1][96],&fat_system_volume_file,
+	memcpy(&msc_disk[FAT_TABLE_SIZE+1][96],&fat_system_volume_file,
 			sizeof(fat_system_volume_file));
 	
 #ifdef ADD_DEFAULT_FILE
 
 	//添加默认文件
-	memcpy(&msc_disk[DISK_SECTOR_NUM+1][128],\
+	memcpy(&msc_disk[FAT_TABLE_SIZE+1][128],\
 			&fat_defaultfile,sizeof(fat_defaultfile));
 	
 	//修改对应的FAT表
@@ -140,7 +140,7 @@ void fat_info_init(void)
 	msc_disk[1][4] = 0x0F;
 	
 	//填充文件内容
-	memcpy(&msc_disk[DISK_SECTOR_NUM+2][0],TXT_FILE,sizeof(TXT_FILE));
+	memcpy(&msc_disk[FAT_TABLE_SIZE+2][0],TXT_FILE,sizeof(TXT_FILE));
 	
 #endif
 
@@ -152,7 +152,7 @@ void fat_init(void)
 	volatile uint8_t init_flag = 1;
 	
 	
-	init_flag = memcmp((uint8_t *)FMC_LDROM_BASE,&fat_bootsector,sizeof(fat_bootsector));
+	init_flag = memcmp((uint8_t *)FAT_INFO_BASE,&fat_bootsector,sizeof(fat_bootsector));
 	
 	/* 说明LDROM中的FAT信息不对，需要擦除并修改 */
 	if(init_flag != 0){
@@ -163,14 +163,14 @@ void fat_init(void)
 		FMC_Open();
 		
 		FMC_ENABLE_LD_UPDATE();
-		FMC_Erase(FMC_LDROM_BASE);
+		FMC_Erase(FAT_INFO_BASE);
 		
 		if((LDROM_BLOCK_NUM*LDROM_BLOCK_SIZE)>FMC_FLASH_PAGE_SIZE){
-			FMC_Erase(FMC_LDROM_BASE+FMC_FLASH_PAGE_SIZE);
+			FMC_Erase(FAT_INFO_BASE+FMC_FLASH_PAGE_SIZE);
 		}
 		
 		for(i=0;i<((LDROM_BLOCK_NUM*LDROM_BLOCK_SIZE)/4);i++){
-			FMC_Write((FMC_LDROM_BASE+(4*i)),*(((uint32_t *)msc_disk)+i));
+			FMC_Write((FAT_INFO_BASE+(4*i)),*(((uint32_t *)msc_disk)+i));
 		}
 		
 		FMC_Close();

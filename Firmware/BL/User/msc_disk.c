@@ -26,6 +26,7 @@
 #include "board_api.h"
 #include "tusb.h"
 #include "msc_fat.h"
+#include "bootloader_config.h"
 
 #if CFG_TUD_MSC
 
@@ -98,54 +99,64 @@ bool tud_msc_start_stop_cb(uint8_t lun, uint8_t power_condition, bool start, boo
 // Callback invoked when received READ10 command.
 // Copy disk's data to buffer (up to bufsize) and return number of copied bytes.
 int32_t tud_msc_read10_cb(uint8_t lun, uint32_t lba, uint32_t offset, void *buffer, uint32_t bufsize) {
-  (void) lun;
+	(void) lun;
 
-  // out of ramdisk
-  if (lba >= LDROM_BLOCK_NUM) {
-    return -1;
-  }
+	//读取的扇区大于等于扇区数，最后一个扇区的编号为最大编号max-1
+	if (lba >= DISK_BLOCK_NUM) {
+		return -1;
+	}
 
-  // Check for overflow of offset + bufsize
-  if (lba * LDROM_BLOCK_SIZE + offset + bufsize > LDROM_BLOCK_NUM * LDROM_BLOCK_SIZE) {
-    return -1;
-  }
+	//检查是否超出读写边界
+	if (lba * DISK_BLOCK_SIZE + offset + bufsize > DISK_BLOCK_NUM * DISK_BLOCK_SIZE) {
+		return -1;
+	}
 
-  uint8_t const *addr = msc_disk[lba] + offset;
-  (void) memcpy(buffer, addr, bufsize);
+	//先判断读取数据是从信息区的，在判断读取是从数据区的
+	if(lba<FAT_INFO_SECTOR_NUM){
+		uint8_t const *addr = (uint8_t *)(FAT_INFO_BASE+(lba*DISK_BLOCK_SIZE)+offset);
+		(void) memcpy(buffer,addr,bufsize);
+	}else if(lba<DISK_BLOCK_NUM){
+		uint8_t const *addr = (uint8_t *)(FAT_DATA_BASE+((lba-FAT_INFO_SECTOR_NUM)*DISK_BLOCK_SIZE)+offset);
+		(void) memcpy(buffer,addr,bufsize);
+	}
 
-  return (int32_t) bufsize;
+	return (int32_t) bufsize;
 }
 
 bool tud_msc_is_writable_cb(uint8_t lun) {
-  (void) lun;
+	(void) lun;
 
-  #ifdef CFG_EXAMPLE_MSC_READONLY
-  return false;
-  #else
-  return true;
-  #endif
+	#ifdef CFG_EXAMPLE_MSC_READONLY
+	return false;
+	#else
+	return true;
+	#endif
 }
 
 // Callback invoked when received WRITE10 command.
 // Process data in buffer to disk's storage and return number of written bytes
 int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t *buffer, uint32_t bufsize) {
-  (void) lun;
+	(void) lun;
 
-  // out of ramdisk
-  if (lba >= LDROM_BLOCK_NUM) {
-    return -1;
-  }
+	// out of ramdisk
+	if (lba >= DISK_BLOCK_NUM) {
+		return -1;
+	}
 
-  #ifndef CFG_EXAMPLE_MSC_READONLY
-  uint8_t *addr = msc_disk[lba] + offset;
-  (void) memcpy(addr, buffer, bufsize);
-  #else
-  (void) lba;
-  (void) offset;
-  (void) buffer;
-  #endif
+#ifndef CFG_EXAMPLE_MSC_READONLY
+	
+	uint8_t *addr = msc_disk[lba] + offset;
+	(void) memcpy(addr, buffer, bufsize);
+	
+#else
+	
+	(void) lba;
+	(void) offset;
+	(void) buffer;
+	
+#endif /* CFG_EXAMPLE_MSC_READONLY */
 
-  return (int32_t) bufsize;
+	return (int32_t) bufsize;
 }
 
 // Callback invoked when received an SCSI command not in built-in list below

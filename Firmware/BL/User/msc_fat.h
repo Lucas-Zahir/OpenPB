@@ -5,15 +5,21 @@
 #include <stdint.h>
 #include <string.h>
 #include "NuMicro.h"
+#include "bootloader_config.h"
 
-#define DISK_BLOCK_NUM		512
-#define DISK_BLOCK_SIZE 	512
-#define DISK_SECTOR_NUM		(((DISK_BLOCK_NUM*12/8)+511)/512+1)
+#define DISK_BLOCK_NUM			512
+#define DISK_BLOCK_SIZE 		512
 
-#define FAT_INFO_SECTOR_NUM	(DISK_SECTOR_NUM+2)
+#define FAT_BOOT_SIZE			1
+#define	FAT_TABLE_SIZE			(((DISK_BLOCK_NUM*12/8)+511)/512+1)
+#define FAT_ROOT_DIR_SIZE		1
+#define FAT_INFO_SECTOR_NUM		(FAT_BOOT_SIZE+FAT_TABLE_SIZE+FAT_ROOT_DIR_SIZE)
 
-#define LDROM_BLOCK_NUM		FAT_INFO_SECTOR_NUM
-#define LDROM_BLOCK_SIZE	DISK_BLOCK_SIZE
+#define LDROM_BLOCK_NUM			FAT_INFO_SECTOR_NUM
+#define LDROM_BLOCK_SIZE		DISK_BLOCK_SIZE
+
+#define FAT_INFO_BASE			FMC_LDROM_BASE
+#define FAT_DATA_BASE			APP_BASE_ADDR
 
 //#define ADD_DEFAULT_FILE
 
@@ -65,4 +71,4 @@ extern uint8_t msc_disk[LDROM_BLOCK_NUM][LDROM_BLOCK_SIZE];
 void fat_init(void);
 void ldrom_init(void);
 
-#endif
+#endif /* __MSC_FAT_H_ */
