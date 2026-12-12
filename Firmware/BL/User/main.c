@@ -52,8 +52,8 @@ int main(void) {
 	board_init();
 	
 	//保护前32KB的APROM，刚好也就是BL的大小
-	FMC_ENABLE_APPROT(0); 
-
+	FMC_ENABLE_APPROT(0);
+	
 	fat_init();
 
 	// init device stack on configured roothub port

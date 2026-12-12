@@ -738,6 +738,8 @@ void dcd_int_handler(uint8_t rhport)
 
                     /* when the transfer is finished, alert TinyUSB; otherwise, continue accepting more data */
                     if((xfer->total_bytes == xfer->out_bytes_so_far) || (available_bytes < xfer->max_packet_size)) {
+                        /* Wait for dcd_edpt_xfer() to arm the next buffer before servicing more OUT packets. */
+                        ep->EPINTEN = 0;
                         dcd_event_xfer_complete(0, ep_addr, xfer->out_bytes_so_far, XFER_RESULT_SUCCESS, true);
                     }
 

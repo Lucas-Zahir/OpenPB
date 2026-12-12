@@ -28,6 +28,8 @@
 #include "msc_fat.h"
 #include "bootloader_config.h"
 
+#define RETRY_MAX_COUNT		3U
+
 #if CFG_TUD_MSC
 
 // whether host does safe-eject
@@ -106,20 +108,15 @@ int32_t tud_msc_read10_cb(uint8_t lun, uint32_t lba, uint32_t offset, void *buff
 		return -1;
 	}
 
-	//检查是否超出读写边界
+	//检查是否超出边界
 	if (lba * DISK_BLOCK_SIZE + offset + bufsize > DISK_BLOCK_NUM * DISK_BLOCK_SIZE) {
 		return -1;
 	}
 
-	//先判断读取数据是从信息区的，在判断读取是从数据区的
-	if(lba<FAT_INFO_SECTOR_NUM){
-		uint8_t const *addr = (uint8_t *)(FAT_INFO_BASE+(lba*DISK_BLOCK_SIZE)+offset);
-		(void) memcpy(buffer,addr,bufsize);
-	}else if(lba<DISK_BLOCK_NUM){
-		uint8_t const *addr = (uint8_t *)(FAT_DATA_BASE+((lba-FAT_INFO_SECTOR_NUM)*DISK_BLOCK_SIZE)+offset);
-		(void) memcpy(buffer,addr,bufsize);
-	}
+	uint8_t const *addr = (uint8_t *)(APP_BASE_ADDR+(lba*DISK_BLOCK_SIZE)+offset);
 
+	(void) memcpy(buffer,addr,bufsize);
+	
 	return (int32_t) bufsize;
 }
 
@@ -135,18 +132,164 @@ bool tud_msc_is_writable_cb(uint8_t lun) {
 
 // Callback invoked when received WRITE10 command.
 // Process data in buffer to disk's storage and return number of written bytes
-int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t *buffer, uint32_t bufsize) {
+int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t *buffer, uint32_t bufsize) 
+{
 	(void) lun;
-
+	static uint8_t wirte_buffer[FMC_FLASH_PAGE_SIZE];	//写入数据的缓冲区
+	uint32_t tar_section_base;							//计算目标扇区的起始地址
+	uint16_t i,j,z;
+	
+	
 	// out of ramdisk
-	if (lba >= DISK_BLOCK_NUM) {
+	if(lba >= DISK_BLOCK_NUM) {
 		return -1;
 	}
-
+	
+		//检查是否超出边界
+	if(((lba*DISK_BLOCK_SIZE)+offset+bufsize)>(DISK_BLOCK_NUM*DISK_BLOCK_SIZE)){
+		return -1;
+	}
+	
 #ifndef CFG_EXAMPLE_MSC_READONLY
 	
-	uint8_t *addr = msc_disk[lba] + offset;
-	(void) memcpy(addr, buffer, bufsize);
+	//解除对APROM写入保护
+	SYS_UnlockReg();
+	FMC_Open();
+	FMC_ENABLE_AP_UPDATE();
+	
+	if(((lba%FAT_SEC_PER_FLSH_SEC)*DISK_BLOCK_SIZE+offset+bufsize) > FMC_FLASH_PAGE_SIZE){	//需要跨写扇区
+		
+		//获取目标写入地址所处扇区的起始地址
+		tar_section_base = (FAT_INFO_BASE+(lba*DISK_BLOCK_SIZE)+offset)&FMC_PAGE_ADDR_MASK;
+		
+		//获取写入地址所处扇区的数据
+		memcpy(wirte_buffer,(uint8_t *)tar_section_base,FMC_FLASH_PAGE_SIZE);
+		
+		//修改写入缓冲区中的数据
+		for(i=((lba%FAT_SEC_PER_FLSH_SEC)*DISK_BLOCK_SIZE+offset),j=0;i<FMC_FLASH_PAGE_SIZE;i++,j++){
+			wirte_buffer[i] = buffer[j];
+		}
+		
+		//擦除目标扇区
+		z = RETRY_MAX_COUNT;
+		
+		do{
+			if(FMC_Erase(tar_section_base))
+				z--;
+			else
+				break;
+		}while(z);
+		
+		if(z == 0)
+			goto err;
+		
+		
+		//将数据写入到FLASH中
+		for(i=0;i<(FMC_FLASH_PAGE_SIZE)/4;i++){
+			
+			z = RETRY_MAX_COUNT;
+			
+			do{
+				if(FMC_Write((tar_section_base+(4*i)),*(((uint32_t *)wirte_buffer)+i)))
+					z--;
+				else
+					break;
+			}while(z);
+			
+			if(z == 0)
+				goto err;
+			
+		}
+		
+		//获取下一个扇区的起始地址
+		tar_section_base += FMC_FLASH_PAGE_SIZE;
+		
+		//获取下一个扇区的数据
+		memcpy(wirte_buffer,(uint8_t *)tar_section_base,FMC_FLASH_PAGE_SIZE);
+		
+		//修改写入缓冲区中的数据,处理上次跨写扇区数据中剩下的数据
+		for(i = 0; i<(bufsize-j);i++){
+			wirte_buffer[i] = buffer[j+i];
+		}
+		
+		//擦除目标扇区
+		z = RETRY_MAX_COUNT;
+		
+		do{
+			if(FMC_Erase(tar_section_base))
+				z--;
+			else
+				break;
+		}while(z);
+		
+		if(z == 0)
+			goto err;
+		
+		//将数据写入到FLASH中
+		for(i=0;i<(FMC_FLASH_PAGE_SIZE)/4;i++){
+			z = RETRY_MAX_COUNT;
+			
+			do{
+				if(FMC_Write((tar_section_base+(4*i)),*(((uint32_t *)wirte_buffer)+i)))
+					z--;
+				else
+					break;
+			}while(z);
+
+			if(z == 0)
+				goto err;
+			
+		}
+		
+	}else{	//写操作都在一个扇区内
+		
+		//获取目标写入地址所处扇区的起始地址
+		tar_section_base = (FAT_INFO_BASE+(lba*DISK_BLOCK_SIZE)+offset)&FMC_PAGE_ADDR_MASK;
+		
+		//获取写入地址所处扇区的数据
+		memcpy(wirte_buffer,(uint8_t *)tar_section_base,FMC_FLASH_PAGE_SIZE);
+		
+		//修改写入缓冲区中的数据
+		for(i=((lba%FAT_SEC_PER_FLSH_SEC)*DISK_BLOCK_SIZE+offset),j=0;
+			i<((lba%FAT_SEC_PER_FLSH_SEC)*DISK_BLOCK_SIZE+offset+bufsize);i++,j++){
+			wirte_buffer[i] = buffer[j];
+		}
+		
+		//擦除目标扇区
+		z = RETRY_MAX_COUNT;
+		
+		do{
+			if(FMC_Erase(tar_section_base))
+				z--;
+			else
+				break;
+		}while(z);
+		
+		if(z == 0)
+			goto err;
+		
+		//将数据写入到FLASH中
+		for(i=0;i<(FMC_FLASH_PAGE_SIZE)/4;i++){
+			
+			z = RETRY_MAX_COUNT;
+			
+			do{
+				if(FMC_Write((tar_section_base+(4*i)),*(((uint32_t *)wirte_buffer)+i)))
+					z--;
+				else
+					break;
+			}while(z);
+
+			if(z == 0)
+				goto err;
+		}
+		
+	}
+	
+	//使能对APROM写入保护
+	FMC_DISABLE_AP_UPDATE();
+	FMC_Close();
+	SYS_LockReg();
 	
 #else
 	
@@ -157,6 +300,13 @@ int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t *
 #endif /* CFG_EXAMPLE_MSC_READONLY */
 
 	return (int32_t) bufsize;
+	
+err:
+	//使能对APROM写入保护
+	FMC_DISABLE_AP_UPDATE();
+	FMC_Close();
+	SYS_LockReg();
+	return -1;
 }
 
 // Callback invoked when received an SCSI command not in built-in list below
