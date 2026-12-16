@@ -76,8 +76,6 @@ uint8_t const *tud_descriptor_device_cb(void) {
 //--------------------------------------------------------------------+
 
 enum {
-//  ITF_NUM_CDC = 0,
-//  ITF_NUM_CDC_DATA,
   ITF_NUM_MSC,
   ITF_NUM_TOTAL
 };

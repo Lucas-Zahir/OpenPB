@@ -84,16 +84,8 @@ static const uint8_t epcfg_eptype_table[] =
 {
     [TUSB_XFER_CONTROL]     = 0, /* won't happen, since control EPs have dedicated registers */
     [TUSB_XFER_ISOCHRONOUS] = 3 << HSUSBD_EPCFG_EPTYPE_Pos,
-		[TUSB_XFER_BULK]        = 1 << HSUSBD_EPCFG_EPTYPE_Pos,
-		[TUSB_XFER_INTERRUPT]   = 2 << HSUSBD_EPCFG_EPTYPE_Pos,
-};
-
-static const uint8_t eprspctl_eptype_table[] =
-{
-    [TUSB_XFER_CONTROL]     = 0, /* won't happen, since control EPs have dedicated registers */
-    [TUSB_XFER_ISOCHRONOUS] = HSUSBD_EP_RSPCTL_MODE_FLY, /* Fly Mode */
-    [TUSB_XFER_BULK]        = HSUSBD_EP_RSPCTL_MODE_AUTO, /* Auto-Validate Mode */
-    [TUSB_XFER_INTERRUPT]   = HSUSBD_EP_RSPCTL_MODE_MANUAL, /* Manual-Validate Mode */
+	[TUSB_XFER_BULK]        = 1 << HSUSBD_EPCFG_EPTYPE_Pos,
+	[TUSB_XFER_INTERRUPT]   = 2 << HSUSBD_EPCFG_EPTYPE_Pos,
 };
 
 /* set by dcd_set_address() */

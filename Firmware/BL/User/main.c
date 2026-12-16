@@ -25,6 +25,7 @@
 #include "msc_fat.h"
 #include "board_api.h"
 #include "tusb.h"
+#include "key.h"
 
 //--------------------------------------------------------------------+
 // MACRO CONSTANT TYPEDEF PROTYPES
@@ -54,18 +55,38 @@ int main(void) {
 	//保护前32KB的APROM，刚好也就是BL的大小
 	FMC_ENABLE_APPROT(0);
 	
-	fat_init();
+	key_init();
+	
+	if(key_readvalue() == KEY_BOOTLOADER_VALUE){
+		fat_init();
 
-	// init device stack on configured roothub port
-	tusb_rhport_init_t dev_init = {.role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_HIGH};
-	tusb_init(BOARD_TUD_RHPORT, &dev_init);
+		// init device stack on configured roothub port
+		tusb_rhport_init_t dev_init = {.role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_HIGH};
+		tusb_init(BOARD_TUD_RHPORT, &dev_init);
 
-	board_init_after_tusb();
+		board_init_after_tusb();
 
-	while (1) {
-		tud_task(); // tinyusb device task
-		led_blinking_task();
+		while (1) {
+			tud_task(); // tinyusb device task
+			led_blinking_task();
+		}
+	}else{
+		
+		SYS_UnlockReg();
+		FMC_Open();
+		
+		//重定向向量表
+		FMC_SetVectorPageAddr(FAT_DATA_BASE);
+		
+		FMC_Close();
+		
+		if(g_FMC_i32ErrCode != 0)
+			while(1);
+		
+		//复位系统
+		NVIC_SystemReset();
 	}
+
 }
 
 //--------------------------------------------------------------------+

@@ -84,7 +84,7 @@ void board_init(void)
   SysTick_Config(200000000/1000);
 #endif
 		
-		GPIO_SetMode(LED_PORT, 1UL << LED_PIN, GPIO_MODE_OUTPUT);
+	GPIO_SetMode(LED_PORT, 1UL << LED_PIN, GPIO_MODE_OUTPUT);
 
     /* Lock protected registers */
     SYS_LockReg();

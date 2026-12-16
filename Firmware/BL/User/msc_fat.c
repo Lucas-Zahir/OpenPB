@@ -1,9 +1,5 @@
 #include "msc_fat.h"
 
-#ifdef ADD_DEFAULT_FILE
-#define TXT_FILE "test file"
-#endif
-
 #ifdef CFG_EXAMPLE_MSC_READONLY
 const
 #endif
@@ -84,23 +80,6 @@ static const uint8_t fat_system_volume_lfn1[32] = {
     0x75, 0x00, 0x00, 0x00, 0x6D, 0x00, 0x65, 0x00
 };
 
-#ifdef ADD_DEFAULT_FILE
-FAT_BaseEntry_t fat_defaultfile = {
-	"TEST    TXT",
-	0x20,
-	0x00,
-	0xC6,
-	{0x52,0x6D},
-	{0x65,0x43},
-	{0x65,0x43},
-	{0x00,0x00},
-	{0x88,0x6D},
-	{0x65,0x43},
-	{0x02,0x00},
-	{sizeof(TXT_FILE)-1,0x00,0x00,0x00}
-};
-#endif
-
 void fat_info_init(void)
 {
 	//初始化引导区参数
@@ -127,24 +106,6 @@ void fat_info_init(void)
 			sizeof(fat_system_volume_lfn1));
 	memcpy(&msc_disk[FAT_TABLE_NUM+1][96],&fat_system_volume_file,
 			sizeof(fat_system_volume_file));
-	
-#ifdef ADD_DEFAULT_FILE
-
-	//添加默认文件
-	memcpy(&msc_disk[FAT_TABLE_NUM+1][128],\
-			&fat_defaultfile,sizeof(fat_defaultfile));
-	
-	//修改对应的FAT表
-	msc_disk[1][1] = 0xFF;
-	msc_disk[1][2] = 0xFF;
-	msc_disk[1][3] = 0xFF;
-	msc_disk[1][4] = 0x0F;
-	
-	//填充文件内容
-	memcpy(&msc_disk[FAT_TABLE_NUM+2][0],TXT_FILE,sizeof(TXT_FILE));
-	
-#endif
-
 }
 
 void fat_init(void)
