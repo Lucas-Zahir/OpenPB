@@ -58,6 +58,7 @@ void SystemCoreClockUpdate (void)            /* Get Core Clock Frequency      */
     CyclesPerUs = (SystemCoreClock + 500000UL) / 1000000UL;
 }
 
+extern const uint32_t __Vectors[];
 
 /**
  * @brief  Initialize the System
@@ -80,6 +81,11 @@ void SystemInit (void)
 
     /* Unlock protected registers */
     SYS_UnlockReg();
+
+    /* 设置 APP 的中断向量表地址 */
+    SCB->VTOR = (uint32_t)__Vectors;
+    __DSB();
+    __ISB();
 
     /* Set HCLK switch to be reset by HRESET reset sources */
     outpw(0x40000014, inpw(0x40000014)|BIT7);
