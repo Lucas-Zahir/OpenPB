@@ -698,7 +698,7 @@
           </Files>
         </Group>
         <Group>
-          <GroupName>ThirdParty/TinyUSB/src</GroupName>
+          <GroupName>ThirdParty/TinyUSB</GroupName>
           <Files>
             <File>
               <FileName>tusb.c</FileName>
@@ -725,11 +725,6 @@
               <FileType>1</FileType>
               <FilePath>..\ThirdParty\TinyUSB\src\class\msc\msc_device.c</FilePath>
             </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>ThirdParty/TinyUSB/hw/bsp</GroupName>
-          <Files>
             <File>
               <FileName>board.c</FileName>
               <FileType>1</FileType>
